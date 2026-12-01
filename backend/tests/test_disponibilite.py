@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.disponibilite import ConflitDisponibilite, approuver
 from app.models import (
     CONTRAINTE_DISPONIBILITE,
     Equipement,
@@ -138,3 +139,59 @@ def test_autre_equipement_accepte(
             DIX_HEURES + HEURE,
             Statut.APPROVED,
         )
+
+
+def _deux_demandes(
+    session: Session, utilisateur: Utilisateur, equipement: Equipement
+) -> tuple[Reservation, Reservation]:
+    premiere, seconde = (
+        _ajouter(
+            session,
+            utilisateur,
+            equipement,
+            DIX_HEURES,
+            DIX_HEURES + HEURE,
+            Statut.PENDING,
+        )
+        for _ in range(2)
+    )
+    # `commit` : le rollback d'`approuver` ne doit pas effacer la préparation.
+    session.commit()
+    return premiere, seconde
+
+
+def test_approbation_d_une_periode_libre(
+    session: Session, emprunteur: Utilisateur, equipement: Equipement
+) -> None:
+    premiere, _ = _deux_demandes(session, emprunteur, equipement)
+
+    approuver(session, premiere)
+
+    session.refresh(premiere)
+    assert premiere.statut == Statut.APPROVED
+
+
+def test_seconde_approbation_en_conflit(
+    session: Session, emprunteur: Utilisateur, equipement: Equipement
+) -> None:
+    premiere, seconde = _deux_demandes(session, emprunteur, equipement)
+    approuver(session, premiere)
+
+    with pytest.raises(ConflitDisponibilite) as erreur:
+        approuver(session, seconde)
+
+    assert erreur.value.status_code == 409
+    # Après le rollback, la session reste utilisable et la demande est intacte.
+    session.refresh(seconde)
+    assert seconde.statut == Statut.PENDING
+
+
+def test_autre_violation_non_traduite(
+    session: Session, emprunteur: Utilisateur, equipement: Equipement
+) -> None:
+    """Seule la contrainte de disponibilité devient un 409."""
+    premiere, _ = _deux_demandes(session, emprunteur, equipement)
+    premiere.fin = premiere.debut
+
+    with pytest.raises(IntegrityError, match="ck_reservation_fin_apres_debut"):
+        approuver(session, premiere)
