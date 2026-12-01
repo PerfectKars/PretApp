@@ -1,10 +1,10 @@
 # PretApp
 
-Projet personnel **en cours**, commencé le 12 octobre 2026. Cible : version 1.0 autour du 11 novembre. Application de prêts de matériel pour une association ou un club étudiant, sans commanditaire ni utilisateurs réels. Démonstrations avec données fictives. Développement accompagné par un assistant IA.
+Projet personnel **en cours**, commencé le 12 octobre 2026. Application de prêts de matériel pour une association ou un club étudiant, sans commanditaire ni utilisateurs réels. Démonstrations avec données fictives. Développement accompagné par un assistant IA.
 
 ## État actuel
 
-Socle en place : API FastAPI `/health` testée, interface React/TypeScript connectée via le proxy Vite, Ruff, ESLint, Prettier, CI GitHub Actions et Docker Compose. Schéma PostgreSQL créé par une migration Alembic (modèles SQLAlchemy, contraintes décrites dans `docs/data-model.md`). Catalogue en lecture seule : `GET /equipements` et `GET /equipements/{id}`, alimenté par des données fictives. Demande de réservation : `POST /reservations` enregistre une demande `pending` après validation des dates (fuseau obligatoire, début non passé, fin après le début, 30 jours au plus) et de l'équipement. Disponibilité, décisions, comptes et interface métier à venir.
+Socle en place : API FastAPI `/health` testée, interface React/TypeScript connectée via le proxy Vite, Ruff, ESLint, Prettier, CI GitHub Actions et Docker Compose. Schéma PostgreSQL créé par une migration Alembic (modèles SQLAlchemy, contraintes décrites dans `docs/data-model.md`). Catalogue en lecture seule : `GET /equipements` et `GET /equipements/{id}`, alimenté par des données fictives. Demande de réservation : `POST /reservations` enregistre une demande `pending` après validation des dates (fuseau obligatoire, début non passé, fin après le début, 30 jours au plus) et de l'équipement. Disponibilité : PostgreSQL refuse deux réservations `approved` ou `collected` du même équipement dont les périodes se chevauchent ; l'approbation traduit ce refus en 409, sans route publique pour l'instant. Décisions, comptes et interface métier à venir.
 
 ### Accès provisoire
 
@@ -88,7 +88,7 @@ npm run format:check
 npm run build
 ```
 
-Les tests ont besoin de PostgreSQL (`docker compose up -d db`). Ils utilisent une base séparée, `pretapp_test`, créée si besoin et remise à zéro par les migrations à chaque lancement ; chaque test est annulé à la fin (transaction). `TEST_DATABASE_URL` permet de choisir une autre base. Ils vérifient `/health`, le catalogue, les contraintes de la base et l'accord entre modèles et migrations. La compilation TypeScript et le build vérifient le frontend ; le parcours visuel et les erreurs restent à vérifier manuellement. La CI reprend ces commandes.
+Les tests ont besoin de PostgreSQL (`docker compose up -d db`). Ils utilisent une base séparée, `pretapp_test`, créée si besoin et remise à zéro par les migrations à chaque lancement ; chaque test est annulé à la fin (transaction). `TEST_DATABASE_URL` permet de choisir une autre base. Ils vérifient `/health`, le catalogue, les contraintes de la base, l'accord entre modèles et migrations, et les conflits de réservation, y compris entre deux transactions simultanées sur deux connexions. La compilation TypeScript et le build vérifient le frontend ; le parcours visuel et les erreurs restent à vérifier manuellement. La CI reprend ces commandes.
 
 ## Dépendances
 
