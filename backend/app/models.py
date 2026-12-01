@@ -1,7 +1,17 @@
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    String,
+    Text,
+    column,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ExcludeConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -21,8 +31,13 @@ class Statut(StrEnum):
     RETURNED = "returned"
 
 
-def _valeurs_sql(enum: type[StrEnum]) -> str:
-    return ", ".join(f"'{membre.value}'" for membre in enum)
+# Statuts qui occupent l'équipement sur leur période.
+STATUTS_BLOQUANTS = (Statut.APPROVED, Statut.COLLECTED)
+CONTRAINTE_DISPONIBILITE = "ex_reservation_periode_bloquante"
+
+
+def _valeurs_sql(valeurs: type[StrEnum] | tuple[StrEnum, ...]) -> str:
+    return ", ".join(f"'{membre.value}'" for membre in valeurs)
 
 
 class Utilisateur(Base):
@@ -63,6 +78,15 @@ class Reservation(Base):
     __table_args__ = (
         CheckConstraint(f"statut IN ({_valeurs_sql(Statut)})", name="statut"),
         CheckConstraint("fin > debut", name="fin_apres_debut"),
+        # Interdit deux réservations bloquantes du même équipement dont les
+        # périodes [début, fin) se chevauchent, même en cas d'écritures simultanées.
+        ExcludeConstraint(
+            (column("equipement_id"), "="),
+            (func.tstzrange(column("debut"), column("fin"), text("'[)'")), "&&"),
+            where=text(f"statut IN ({_valeurs_sql(STATUTS_BLOQUANTS)})"),
+            using="gist",
+            name=CONTRAINTE_DISPONIBILITE,
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
