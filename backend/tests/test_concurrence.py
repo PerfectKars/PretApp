@@ -4,6 +4,7 @@ La fixture `session` (une seule transaction annulée) ne peut pas le reproduire 
 ces tests écrivent pour de vrai dans la base de test, puis nettoient.
 """
 
+import threading
 import time
 from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -14,7 +15,12 @@ from sqlalchemy import Engine, delete, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.disponibilite import ConflitDisponibilite, approuver
+from app.disponibilite import (
+    ConflitDisponibilite,
+    TransitionInterdite,
+    approuver,
+    verrouiller_equipement,
+)
 from app.models import (
     CONTRAINTE_DISPONIBILITE,
     Equipement,
@@ -153,3 +159,34 @@ def test_deux_approbations_simultanees_une_seule_reussit(
             tache.result(timeout=10)
 
     assert _statuts(engine, demandes) == [Statut.APPROVED, Statut.PENDING]
+
+
+def test_annulation_et_validation_simultanees_ne_s_ecrasent_pas(
+    engine: Engine, demandes: tuple[int, int]
+) -> None:
+    """La validation lit `pending` *avant* d'attendre le verrou : elle doit relire
+    le statut après, sinon elle écraserait l'annulation."""
+    premiere_id, _ = demandes
+    chargee = threading.Event()
+
+    def validation() -> None:
+        with Session(engine) as session:
+            session.execute(text("SET LOCAL lock_timeout = '10s'"))
+            reservation = session.get_one(Reservation, premiere_id)  # lit `pending`
+            chargee.set()
+            approuver(session, reservation)
+
+    with ThreadPoolExecutor(max_workers=1) as executeur:
+        with Session(engine) as annulation:
+            reservation = annulation.get_one(Reservation, premiere_id)
+            verrouiller_equipement(annulation, reservation.equipement_id)
+            tache = executeur.submit(validation)
+            assert chargee.wait(5)
+            _attendre_un_blocage(engine, tache)
+            reservation.statut = Statut.CANCELLED
+            annulation.commit()
+
+        with pytest.raises(TransitionInterdite):
+            tache.result(timeout=10)
+
+    assert _statuts(engine, demandes) == [Statut.CANCELLED, Statut.PENDING]
