@@ -24,14 +24,44 @@ def verrouiller_equipement(session: Session, equipement_id: int) -> None:
     )
 
 
-def approuver(session: Session, reservation: Reservation) -> None:
-    """Passe la réservation à `approved` et valide la transaction.
+class TransitionInterdite(HTTPException):
+    """409 : le statut actuel de la réservation n'autorise pas cette action."""
 
-    Aucune recherche préalable de conflit : la contrainte d'exclusion fait autorité.
-    Les transitions autorisées sont à vérifier par l'appelant.
+    def __init__(self, statut: str) -> None:
+        super().__init__(
+            status.HTTP_409_CONFLICT, f"Action impossible : réservation {statut}"
+        )
+
+
+def verrouiller_et_relire(
+    session: Session, reservation: Reservation, autorises: tuple[Statut, ...]
+) -> None:
+    """Verrouille l'équipement, puis relit la réservation.
+
+    La relecture vient **après** le verrou : si une autre transaction l'a annulée ou
+    décidée entre-temps, on voit son résultat et non l'état périmé lu avant
+    l'attente. Sans cela, une annulation et une validation simultanées pourraient
+    s'écraser.
     """
     verrouiller_equipement(session, reservation.equipement_id)
-    reservation.statut = Statut.APPROVED
+    session.refresh(reservation)
+    if reservation.statut not in autorises:
+        session.rollback()  # libère le verrou
+        raise TransitionInterdite(reservation.statut)
+
+
+def changer_statut(
+    session: Session,
+    reservation: Reservation,
+    nouveau: Statut,
+    autorises: tuple[Statut, ...],
+) -> None:
+    """Applique une transition autorisée et valide la transaction.
+
+    Aucune recherche préalable de conflit : la contrainte d'exclusion fait autorité.
+    """
+    verrouiller_et_relire(session, reservation, autorises)
+    reservation.statut = nouveau
     try:
         session.commit()
     except IntegrityError as erreur:
@@ -40,3 +70,7 @@ def approuver(session: Session, reservation: Reservation) -> None:
         if erreur.orig.diag.constraint_name == CONTRAINTE_DISPONIBILITE:
             raise ConflitDisponibilite from None
         raise
+
+
+def approuver(session: Session, reservation: Reservation) -> None:
+    changer_statut(session, reservation, Statut.APPROVED, (Statut.PENDING,))
