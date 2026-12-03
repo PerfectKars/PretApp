@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app import motdepasse
 from app.identite import DUREE_SESSION, empreinte, ouvrir_session
 from app.models import Role, SessionConnexion, Utilisateur
-from app.seed import HASH_INUTILISABLE
+from app.seed import HASH_INUTILISABLE, MOT_DE_PASSE_DEMO, inserer_donnees_fictives
 
 MOT_DE_PASSE = "un-mot-de-passe-long"
 
@@ -235,3 +235,32 @@ def test_deconnexion_ne_touche_pas_les_autres_sessions(
 
 def test_deconnexion_sans_session_refusee(client: TestClient) -> None:
     assert client.post("/deconnexion").status_code == 401
+
+
+# --- Données fictives ----------------------------------------------------------
+
+
+def test_comptes_fictifs_se_connectent_avec_le_mot_de_passe_de_demo(
+    client: TestClient, session: Session
+) -> None:
+    inserer_donnees_fictives(session)
+
+    for email in ("alex.martin@example.test", "sam.durand@example.test"):
+        reponse = client.post(
+            "/connexion", json={"email": email, "mot_de_passe": MOT_DE_PASSE_DEMO}
+        )
+        assert reponse.status_code == 200
+
+
+def test_seed_donne_un_mot_de_passe_aux_anciens_comptes_fictifs(
+    session: Session,
+) -> None:
+    inserer_donnees_fictives(session)
+    alex = session.scalar(
+        select(Utilisateur).where(Utilisateur.email == "alex.martin@example.test")
+    )
+    alex.password_hash = HASH_INUTILISABLE
+
+    inserer_donnees_fictives(session)
+
+    assert alex.password_hash.startswith("$argon2id$")
