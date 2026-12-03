@@ -4,18 +4,15 @@ Projet personnel **en cours**, commencé le 12 octobre 2026. Application de prê
 
 ## État actuel
 
-Socle en place : API FastAPI `/health` testée, interface React/TypeScript connectée via le proxy Vite, Ruff, ESLint, Prettier, CI GitHub Actions et Docker Compose. Schéma PostgreSQL créé par une migration Alembic (modèles SQLAlchemy, contraintes décrites dans `docs/data-model.md`). Catalogue en lecture seule : `GET /equipements` et `GET /equipements/{id}`, alimenté par des données fictives. Demande de réservation : `POST /reservations` enregistre une demande `pending` après validation des dates (fuseau obligatoire, début non passé, fin après le début, 30 jours au plus) et de l'équipement. Disponibilité : PostgreSQL refuse deux réservations `approved` ou `collected` du même équipement dont les périodes se chevauchent ; l'approbation traduit ce refus en 409. Décisions : `POST /reservations/{id}/approve`, `/reject` (responsable) et `/cancel` (propriétaire ou responsable) appliquent les transitions de `docs/rules.md` ; une transition interdite renvoie 409, une réservation d'un autre emprunteur 404. L'équipement est verrouillé puis le statut relu, pour que deux décisions simultanées ne s'écrasent pas. Comptes, retraits et interface métier à venir.
+Socle en place : API FastAPI `/health` testée, interface React/TypeScript connectée via le proxy Vite, Ruff, ESLint, Prettier, CI GitHub Actions et Docker Compose. Schéma PostgreSQL créé par une migration Alembic (modèles SQLAlchemy, contraintes décrites dans `docs/data-model.md`). Catalogue en lecture seule : `GET /equipements` et `GET /equipements/{id}`, alimenté par des données fictives. Demande de réservation : `POST /reservations` enregistre une demande `pending` après validation des dates (fuseau obligatoire, début non passé, fin après le début, 30 jours au plus) et de l'équipement. Disponibilité : PostgreSQL refuse deux réservations `approved` ou `collected` du même équipement dont les périodes se chevauchent ; l'approbation traduit ce refus en 409. Décisions : `POST /reservations/{id}/approve`, `/reject` (responsable) et `/cancel` (propriétaire ou responsable) appliquent les transitions de `docs/rules.md` ; une transition interdite renvoie 409, une réservation d'un autre emprunteur 404. L'équipement est verrouillé puis le statut relu, pour que deux décisions simultanées ne s'écrasent pas. Comptes : inscription, connexion et déconnexion par jeton à durée limitée. Retraits et interface métier à venir.
 
-### Accès provisoire
+### Comptes et sessions
 
-Les comptes n'existent pas encore. En attendant, l'utilisateur qui fait une demande est désigné par l'en-tête `X-Utilisateur-Id`, accepté **uniquement** si `PRETAPP_ACCES_PROVISOIRE=1`. Par défaut l'accès est fermé et l'API répond 401. À n'activer qu'en local, avec les données fictives :
+`POST /comptes` crée un compte **emprunteur** (nom, prénom, e-mail, mot de passe de 12 à 128 caractères) ; un champ `role` est refusé, un responsable se crée hors de l'API. Les mots de passe sont hachés en Argon2id (`argon2-cffi`), jamais stockés ni renvoyés. `POST /connexion` renvoie un jeton opaque aléatoire valable 8 heures (durée absolue) ; il se présente dans l'en-tête `Authorization: Bearer <jeton>`. Le serveur ne conserve que l'empreinte SHA-256 du jeton, dans la table `session_connexion` : `POST /deconnexion` le révoque aussitôt, et `GET /moi` renvoie le compte connecté. Un jeton inconnu, expiré ou absent donne 401, comme un mauvais mot de passe (même message pour e-mail inconnu).
 
-```bash
-cd backend
-PRETAPP_ACCES_PROVISOIRE=1 ../.venv/bin/python -m uvicorn app.main:app --reload
-```
+Toute l'identification passe par la dépendance `utilisateur_courant` (`backend/app/identite.py`). Limites connues : pas de limitation des tentatives de connexion, pas de confirmation d'e-mail, inscription qui révèle qu'une adresse existe (409), jeton à conserver côté client sans cookie `HttpOnly`. Toutes les dépendances sont verrouillées (`package-lock.json`, `requirements*.txt`).
 
-Toute l'identification passe par la dépendance `utilisateur_courant` (`backend/app/identite.py`), qui sera remplacée par l'authentification. Toutes les dépendances sont verrouillées (`package-lock.json`, `requirements*.txt`).
+Comptes fictifs après `python -m app.seed` (mot de passe `demo-local-uniquement`, local uniquement) : `alex.martin@example.test` (emprunteur) et `sam.durand@example.test` (responsable).
 
 ## Lancer en local
 
