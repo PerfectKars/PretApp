@@ -3,6 +3,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import motdepasse
 from app.db import SessionLocal
 from app.models import Equipement, Role, Utilisateur
 
@@ -21,14 +22,22 @@ UTILISATEURS = [
     (Role.EMPRUNTEUR, "Martin", "Alex", "alex.martin@example.test"),
     (Role.RESPONSABLE, "Durand", "Sam", "sam.durand@example.test"),
 ]
-# Aucun mot de passe utilisable tant que les comptes n'existent pas.
+# Mot de passe public, valable uniquement pour ces comptes fictifs locaux.
+MOT_DE_PASSE_DEMO = "demo-local-uniquement"
+# Ancienne valeur des comptes créés avant l'authentification : aucun mot de passe.
 HASH_INUTILISABLE = "!"
 
 
 def inserer_donnees_fictives(session: Session) -> int:
     """Ajoute les lignes absentes ; relancer le script ne crée pas de doublon."""
     equipements = set(session.scalars(select(Equipement.nom)))
-    emails = set(session.scalars(select(Utilisateur.email)))
+    existants = {u.email: u for u in session.scalars(select(Utilisateur))}
+    emails = set(existants)
+    hash_demo = motdepasse.hacher(MOT_DE_PASSE_DEMO)
+    # Comptes fictifs déjà là sans mot de passe : ils reçoivent celui de démo.
+    for email in {email for *_, email in UTILISATEURS} & emails:
+        if existants[email].password_hash == HASH_INUTILISABLE:
+            existants[email].password_hash = hash_demo
     nouveaux = [
         Equipement(nom=nom, description=description, reservable=nom not in RETIRES)
         for nom, description in EQUIPEMENTS
@@ -39,7 +48,7 @@ def inserer_donnees_fictives(session: Session) -> int:
             nom=nom,
             prenom=prenom,
             email=email,
-            password_hash=HASH_INUTILISABLE,
+            password_hash=hash_demo,
         )
         for role, nom, prenom, email in UTILISATEURS
         if email not in emails
