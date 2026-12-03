@@ -1,5 +1,5 @@
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 
 import pytest
@@ -11,7 +11,9 @@ from sqlalchemy.orm import Session
 
 from app.db import DATABASE_URL, get_session
 from app.horloge import maintenant
+from app.identite import ouvrir_session
 from app.main import app
+from app.models import Utilisateur
 
 # Base dédiée aux tests : la base de développement n'est jamais touchée.
 TEST_DATABASE_URL = make_url(
@@ -82,3 +84,17 @@ def client(session: Session) -> Iterator[TestClient]:
     app.dependency_overrides[maintenant] = lambda: HEURE_SERVEUR
     yield TestClient(app)
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def entetes_de(session: Session) -> Callable[[Utilisateur | None], dict[str, str]]:
+    """En-têtes d'un utilisateur connecté (vraie session, vrai jeton) ; `None`
+    donne un client anonyme."""
+
+    def fabriquer(utilisateur: Utilisateur | None) -> dict[str, str]:
+        if utilisateur is None:
+            return {}
+        jeton, _ = ouvrir_session(session, utilisateur, HEURE_SERVEUR)
+        return {"Authorization": f"Bearer {jeton}"}
+
+    return fabriquer
