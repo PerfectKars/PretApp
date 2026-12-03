@@ -9,11 +9,6 @@ from app.models import Equipement, Reservation, Role, Statut, Utilisateur
 DEBUT = datetime(2026, 11, 2, 10, tzinfo=UTC)
 
 
-@pytest.fixture(autouse=True)
-def _acces_provisoire(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("PRETAPP_ACCES_PROVISOIRE", "1")
-
-
 def _utilisateur(session: Session, role: Role, email: str) -> Utilisateur:
     utilisateur = Utilisateur(
         role=role, nom="N", prenom="P", email=email, password_hash="!"
@@ -66,9 +61,14 @@ def _reservation(
     return reservation
 
 
-def _agir(client: TestClient, action: str, reservation: Reservation, par):
-    entetes = {} if par is None else {"X-Utilisateur-Id": str(par.id)}
-    return client.post(f"/reservations/{reservation.id}/{action}", headers=entetes)
+@pytest.fixture
+def agir(client: TestClient, entetes_de):
+    def appeler(action: str, reservation: Reservation, par):
+        return client.post(
+            f"/reservations/{reservation.id}/{action}", headers=entetes_de(par)
+        )
+
+    return appeler
 
 
 # --- Transitions autorisées ----------------------------------------------------
@@ -79,39 +79,39 @@ def _agir(client: TestClient, action: str, reservation: Reservation, par):
     [("approve", "approved"), ("reject", "rejected")],
 )
 def test_le_responsable_decide_une_demande(
-    client, session, emprunteur, responsable, equipement, action, attendu
+    client, agir, session, emprunteur, responsable, equipement, action, attendu
 ):
     reservation = _reservation(session, emprunteur, equipement)
-    reponse = _agir(client, action, reservation, responsable)
+    reponse = agir(action, reservation, responsable)
     assert reponse.status_code == 200
     assert reponse.json()["statut"] == attendu
 
 
 @pytest.mark.parametrize("statut", [Statut.PENDING, Statut.APPROVED])
 def test_le_proprietaire_annule_avant_retrait(
-    client, session, emprunteur, equipement, statut
+    client, agir, session, emprunteur, equipement, statut
 ):
     reservation = _reservation(session, emprunteur, equipement, statut)
-    reponse = _agir(client, "cancel", reservation, emprunteur)
+    reponse = agir("cancel", reservation, emprunteur)
     assert reponse.status_code == 200
     assert reponse.json()["statut"] == "cancelled"
 
 
 def test_le_responsable_annule_la_reservation_d_un_autre(
-    client, session, emprunteur, responsable, equipement
+    client, agir, session, emprunteur, responsable, equipement
 ):
     reservation = _reservation(session, emprunteur, equipement, Statut.APPROVED)
-    assert _agir(client, "cancel", reservation, responsable).status_code == 200
+    assert agir("cancel", reservation, responsable).status_code == 200
 
 
 def test_annuler_libere_la_periode(
-    client, session, emprunteur, responsable, equipement
+    client, agir, session, emprunteur, responsable, equipement
 ):
     premiere = _reservation(session, emprunteur, equipement, Statut.APPROVED)
     seconde = _reservation(session, emprunteur, equipement)
-    assert _agir(client, "approve", seconde, responsable).status_code == 409
-    assert _agir(client, "cancel", premiere, emprunteur).status_code == 200
-    assert _agir(client, "approve", seconde, responsable).status_code == 200
+    assert agir("approve", seconde, responsable).status_code == 409
+    assert agir("cancel", premiere, emprunteur).status_code == 200
+    assert agir("approve", seconde, responsable).status_code == 200
 
 
 # --- Transitions interdites : 409, statut inchangé -----------------------------
@@ -129,10 +129,10 @@ def test_annuler_libere_la_periode(
 )
 @pytest.mark.parametrize("action", ["approve", "reject"])
 def test_decider_hors_pending_est_refuse(
-    client, session, emprunteur, responsable, equipement, statut, action
+    client, agir, session, emprunteur, responsable, equipement, statut, action
 ):
     reservation = _reservation(session, emprunteur, equipement, statut)
-    assert _agir(client, action, reservation, responsable).status_code == 409
+    assert agir(action, reservation, responsable).status_code == 409
     session.refresh(reservation)
     assert reservation.statut == statut
 
@@ -141,20 +141,20 @@ def test_decider_hors_pending_est_refuse(
     "statut", [Statut.REJECTED, Statut.CANCELLED, Statut.COLLECTED, Statut.RETURNED]
 )
 def test_annuler_apres_decision_ou_retrait_est_refuse(
-    client, session, emprunteur, responsable, equipement, statut
+    client, agir, session, emprunteur, responsable, equipement, statut
 ):
     reservation = _reservation(session, emprunteur, equipement, statut)
-    assert _agir(client, "cancel", reservation, responsable).status_code == 409
+    assert agir("cancel", reservation, responsable).status_code == 409
     session.refresh(reservation)
     assert reservation.statut == statut
 
 
 def test_approuver_un_chevauchement_est_un_409(
-    client, session, emprunteur, responsable, equipement
+    client, agir, session, emprunteur, responsable, equipement
 ):
     _reservation(session, emprunteur, equipement, Statut.APPROVED)
     seconde = _reservation(session, emprunteur, equipement, decalage=timedelta(hours=1))
-    reponse = _agir(client, "approve", seconde, responsable)
+    reponse = agir("approve", seconde, responsable)
     assert reponse.status_code == 409
     session.refresh(seconde)
     assert seconde.statut == Statut.PENDING
@@ -164,31 +164,33 @@ def test_approuver_un_chevauchement_est_un_409(
 
 
 @pytest.mark.parametrize("action", ["approve", "reject"])
-def test_un_emprunteur_ne_decide_pas(client, session, emprunteur, equipement, action):
+def test_un_emprunteur_ne_decide_pas(
+    client, agir, session, emprunteur, equipement, action
+):
     reservation = _reservation(session, emprunteur, equipement)
-    assert _agir(client, action, reservation, emprunteur).status_code == 403
+    assert agir(action, reservation, emprunteur).status_code == 403
     session.refresh(reservation)
     assert reservation.statut == Statut.PENDING
 
 
 @pytest.mark.parametrize("action", ["approve", "reject", "cancel"])
-def test_sans_identite_401(client, session, emprunteur, equipement, action):
+def test_sans_identite_401(client, agir, session, emprunteur, equipement, action):
     reservation = _reservation(session, emprunteur, equipement)
-    assert _agir(client, action, reservation, None).status_code == 401
+    assert agir(action, reservation, None).status_code == 401
 
 
 def test_la_reservation_d_un_autre_est_introuvable(
-    client, session, emprunteur, autre_emprunteur, equipement
+    client, agir, session, emprunteur, autre_emprunteur, equipement
 ):
     reservation = _reservation(session, emprunteur, equipement)
-    assert _agir(client, "cancel", reservation, autre_emprunteur).status_code == 404
+    assert agir("cancel", reservation, autre_emprunteur).status_code == 404
     session.refresh(reservation)
     assert reservation.statut == Statut.PENDING
 
 
 @pytest.mark.parametrize("action", ["approve", "reject", "cancel"])
-def test_reservation_absente_404(client, responsable, action):
-    entetes = {"X-Utilisateur-Id": str(responsable.id)}
+def test_reservation_absente_404(client, entetes_de, responsable, action):
+    entetes = entetes_de(responsable)
     assert (
         client.post(f"/reservations/999999/{action}", headers=entetes).status_code
         == 404
