@@ -21,12 +21,24 @@ anyio==4.15.1
     #   -c requirements.txt
     #   httpx
     #   starlette
+argon2-cffi==25.1.0
+    # via
+    #   -c requirements.txt
+    #   -r requirements.in
+argon2-cffi-bindings==26.2.0
+    # via
+    #   -c requirements.txt
+    #   argon2-cffi
 build==1.6.1
     # via pip-tools
 certifi==2026.7.22
     # via
     #   httpcore
     #   httpx
+cffi==2.1.1
+    # via
+    #   -c requirements.txt
+    #   argon2-cffi-bindings
 click==8.5.0
     # via
     #   -c requirements.txt
@@ -85,6 +97,10 @@ psycopg-binary==3.3.6
     # via
     #   -c requirements.txt
     #   psycopg
+pycparser==3.12
+    # via
+    #   -c requirements.txt
+    #   cffi
 pydantic==2.14.1
     # via
     #   -c requirements.txt

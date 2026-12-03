@@ -16,6 +16,9 @@ Règles métier retenues avant implémentation. Elles guident le modèle de donn
 
 PostgreSQL fait autorité : contrainte d'exclusion GiST combinant équipement et `tstzrange` pour approved/collected, via `btree_gist`. Transactions pour les changements d'état ; verrou sur l'équipement lors du retrait pour empêcher deux sorties simultanées. Toutes les actions concernées suivent le même ordre de verrouillage. Une violation traduit un conflit 409 après rollback. Test avec deux connexions PostgreSQL et transactions réellement concurrentes ; SQLite ne valide pas cette garantie.
 
-## Sécurité prévue
+## Sécurité
 
-S'appuyer sur les mécanismes documentés FastAPI et une bibliothèque de hash Argon2id standard, sans cryptographie maison. Choisir et expliquer le mécanisme de session avant code ; traiter expiration, déconnexion et protection CSRF si cookies. Validation serveur, permissions par action, aucun mot de passe brut ni token dans logs/Git. Vérifier les documentations officielles à cette étape.
+- Mots de passe : Argon2id via `argon2-cffi` (paramètres par défaut, sel inclus dans le hash), longueur 12 à 128. Un hash illisible ou absent ne correspond jamais et coûte le même temps de calcul qu'un vrai, pour ne pas révéler les comptes par la durée de réponse.
+- Session : jeton aléatoire de 256 bits (`secrets.token_urlsafe`), transmis en `Authorization: Bearer`, stocké côté serveur sous forme d'empreinte SHA-256 avec une date d'expiration absolue de 8 heures. Déconnexion = suppression de la ligne (révocation immédiate). Sans cookie, il n'y a pas de CSRF à traiter ; en contrepartie le client doit garder le jeton lui-même, donc une faille XSS le rendrait lisible.
+- Inscription publique : toujours emprunteur ; un champ `role` est refusé en 422. Aucun mot de passe ni jeton dans les réponses, les logs ou Git.
+- Validation serveur, permissions par action (voir ci-dessus).

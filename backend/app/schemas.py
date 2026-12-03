@@ -1,14 +1,19 @@
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from pydantic import (
     AwareDatetime,
     BaseModel,
     ConfigDict,
+    Field,
     field_validator,
     model_validator,
 )
 
 DUREE_MAXIMALE = timedelta(days=30)
+# Forme minimale d'une adresse : la vraie preuve est un e-mail de confirmation,
+# hors du périmètre de ce projet.
+FORME_EMAIL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 
 
 class EquipementOut(BaseModel):
@@ -54,3 +59,51 @@ class ReservationOut(BaseModel):
     debut: datetime
     fin: datetime
     statut: str
+
+
+class InscriptionIn(BaseModel):
+    """Création de compte. Pas de champ `role` : un compte public est toujours
+    emprunteur, et tout champ inconnu est refusé."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    nom: str = Field(min_length=1, max_length=100)
+    prenom: str = Field(min_length=1, max_length=100)
+    email: str = Field(max_length=255, pattern=FORME_EMAIL)
+    # 12 caractères minimum, 128 maximum (borne le coût du hash).
+    mot_de_passe: str = Field(min_length=12, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def email_en_minuscules(cls, valeur: str) -> str:
+        return valeur.lower()
+
+
+class ConnexionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(max_length=255)
+    mot_de_passe: str = Field(max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def email_en_minuscules(cls, valeur: str) -> str:
+        return valeur.lower()
+
+
+class UtilisateurOut(BaseModel):
+    """Jamais de hash ni de jeton dans une réponse."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    role: str
+    nom: str
+    prenom: str
+    email: str
+
+
+class JetonOut(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+    expire_le: datetime

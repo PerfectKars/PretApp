@@ -58,6 +58,24 @@ class Utilisateur(Base):
     )
 
 
+class SessionConnexion(Base):
+    """Connexion ouverte : le jeton lui-même n'est jamais stocké, seulement son
+    empreinte SHA-256. Une fuite de la base ne donne donc aucune session valide."""
+
+    __tablename__ = "session_connexion"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # CASCADE : sans utilisateur, ses connexions n'ont plus de sens.
+    utilisateur_id: Mapped[int] = mapped_column(
+        ForeignKey("utilisateur.id", ondelete="CASCADE"), index=True
+    )
+    jeton_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expire_le: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    utilisateur: Mapped[Utilisateur] = relationship()
+
+
 class Equipement(Base):
     __tablename__ = "equipement"
 
