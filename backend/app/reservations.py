@@ -3,6 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.exceptions import RequestValidationError
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_session
@@ -51,6 +52,19 @@ def demander_reservation(
     session.add(reservation)
     session.commit()
     return reservation
+
+
+@router.get("", response_model=list[ReservationOut])
+def lister_reservations(
+    session: Annotated[Session, Depends(get_session)],
+    utilisateur: Annotated[Utilisateur, Depends(utilisateur_courant)],
+) -> list[Reservation]:
+    """Emprunteur : ses propres réservations. Responsable : toutes. Le filtre est
+    posé par le serveur d'après l'identité, jamais d'après un paramètre du client."""
+    requete = select(Reservation).order_by(Reservation.debut.desc(), Reservation.id)
+    if utilisateur.role != Role.RESPONSABLE:
+        requete = requete.where(Reservation.utilisateur_id == utilisateur.id)
+    return list(session.scalars(requete))
 
 
 def _reservation_visible(

@@ -220,3 +220,40 @@ def test_champ_reserve_a_l_api_refuse(
 def test_champ_manquant(demander, client: TestClient, emprunteur: Utilisateur) -> None:
     reponse = demander(emprunteur, {"equipement_id": 1})
     assert reponse.status_code == 422
+
+
+# --- Liste ----------------------------------------------------------------------
+
+
+def test_liste_limitee_aux_reservations_de_l_appelant(
+    client: TestClient, session: Session, entetes_de, emprunteur, equipement
+) -> None:
+    autre = Utilisateur(
+        role=Role.EMPRUNTEUR,
+        nom="N",
+        prenom="P",
+        email="x@example.test",
+        password_hash="!",
+    )
+    session.add(autre)
+    session.flush()
+    debut = datetime(2026, 11, 2, 10).astimezone()
+    for proprietaire in (emprunteur, autre):
+        session.add(
+            Reservation(
+                utilisateur=proprietaire,
+                equipement=equipement,
+                debut=debut,
+                fin=debut + timedelta(hours=1),
+                statut=Statut.PENDING,
+            )
+        )
+    session.flush()
+
+    reponse = client.get("/reservations", headers=entetes_de(emprunteur))
+    assert reponse.status_code == 200
+    assert [r["id"] for r in reponse.json()] == [r.id for r in emprunteur.reservations]
+
+
+def test_liste_sans_identite(client: TestClient) -> None:
+    assert client.get("/reservations").status_code == 401
