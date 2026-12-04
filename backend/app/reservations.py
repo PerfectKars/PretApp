@@ -3,6 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.exceptions import RequestValidationError
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_session
@@ -23,7 +24,10 @@ def demander_reservation(
     heure_serveur: Annotated[datetime, Depends(maintenant)],
 ) -> Reservation:
     """Enregistre une demande `pending`. Ne bloque pas l'équipement : seule une
-    réservation validée le fera."""
+    réservation validée le fera. Réservé aux emprunteurs : celui qui décide ne se
+    valide pas ses propres demandes."""
+    if utilisateur.role != Role.EMPRUNTEUR:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Action réservée à l'emprunteur")
     if demande.debut < heure_serveur:
         # Même format que les erreurs Pydantic : un seul format côté client.
         raise RequestValidationError(
@@ -51,6 +55,19 @@ def demander_reservation(
     session.add(reservation)
     session.commit()
     return reservation
+
+
+@router.get("", response_model=list[ReservationOut])
+def lister_reservations(
+    session: Annotated[Session, Depends(get_session)],
+    utilisateur: Annotated[Utilisateur, Depends(utilisateur_courant)],
+) -> list[Reservation]:
+    """Emprunteur : ses propres réservations. Responsable : toutes. Le filtre est
+    posé par le serveur d'après l'identité, jamais d'après un paramètre du client."""
+    requete = select(Reservation).order_by(Reservation.debut.desc(), Reservation.id)
+    if utilisateur.role != Role.RESPONSABLE:
+        requete = requete.where(Reservation.utilisateur_id == utilisateur.id)
+    return list(session.scalars(requete))
 
 
 def _reservation_visible(
