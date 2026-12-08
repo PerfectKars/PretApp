@@ -14,14 +14,22 @@ export type Equipement = {
   description: string | null;
 };
 
-export class ErreurApi extends Error {
-  constructor(
-    message: string,
-    readonly statut?: number,
-  ) {
-    super(message);
-  }
-}
+export type Statut =
+  | 'pending'
+  | 'approved'
+  | 'rejected'
+  | 'cancelled'
+  | 'collected'
+  | 'returned';
+
+export type Reservation = {
+  id: number;
+  equipement_nom: string;
+  emprunteur_nom: string;
+  debut: string;
+  fin: string;
+  statut: Statut;
+};
 
 // FastAPI renvoie `detail` en texte, ou en liste pour les erreurs de validation.
 function messageDe(corps: unknown, statut: number): string {
@@ -33,6 +41,12 @@ function messageDe(corps: unknown, statut: number): string {
       .join(' ');
   }
   return `Erreur du serveur (${statut}). Réessayez dans un instant.`;
+}
+
+// Jeton expiré ou révoqué, quel que soit l'écran : l'application est prévenue.
+let sessionRefusee: (() => void) | undefined;
+export function surSessionRefusee(rappel: () => void) {
+  sessionRefusee = rappel;
 }
 
 export async function appel<T>(
@@ -52,12 +66,13 @@ export async function appel<T>(
       signal: AbortSignal.timeout(5000),
     });
   } catch {
-    throw new ErreurApi('API indisponible. Vérifiez que le serveur est lancé.');
+    throw new Error('API indisponible. Vérifiez que le serveur est lancé.');
   }
   if (reponse.status === 204) return undefined as T;
   const corps: unknown = await reponse.json().catch(() => null);
   if (!reponse.ok) {
-    throw new ErreurApi(messageDe(corps, reponse.status), reponse.status);
+    if (reponse.status === 401 && options.jeton) sessionRefusee?.();
+    throw new Error(messageDe(corps, reponse.status));
   }
   return corps as T;
 }
