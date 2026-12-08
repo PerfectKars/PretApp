@@ -4,7 +4,13 @@ Projet personnel **en cours**, commencé le 12 octobre 2026. Application de prê
 
 ## État actuel
 
-Socle en place : API FastAPI `/health` testée, interface React/TypeScript connectée via le proxy Vite, Ruff, ESLint, Prettier, CI GitHub Actions et Docker Compose. Schéma PostgreSQL créé par une migration Alembic (modèles SQLAlchemy, contraintes décrites dans `docs/data-model.md`). Catalogue en lecture seule : `GET /equipements` et `GET /equipements/{id}`, alimenté par des données fictives. Demande de réservation : `POST /reservations` enregistre une demande `pending` après validation des dates (fuseau obligatoire, début non passé, fin après le début, 30 jours au plus) et de l'équipement. Disponibilité : PostgreSQL refuse deux réservations `approved` ou `collected` du même équipement dont les périodes se chevauchent ; l'approbation traduit ce refus en 409. Décisions : `POST /reservations/{id}/approve`, `/reject` (responsable) et `/cancel` (propriétaire ou responsable) appliquent les transitions de `docs/rules.md` ; une transition interdite renvoie 409, une réservation d'un autre emprunteur 404. L'équipement est verrouillé puis le statut relu, pour que deux décisions simultanées ne s'écrasent pas. Comptes : inscription, connexion et déconnexion par jeton à durée limitée. Permissions : `GET /reservations` renvoie ses propres réservations (emprunteur) ou toutes (responsable) ; seul un emprunteur peut faire une demande (403 pour un responsable) ; le rôle et le filtre viennent toujours du serveur. Une matrice testée couvre chaque route et chaque profil, et un garde-fou fait échouer les tests si une route est ajoutée sans identité. Retraits et interface métier à venir.
+Socle en place : API FastAPI `/health` testée, interface React/TypeScript connectée via le proxy Vite, Ruff, ESLint, Prettier, CI GitHub Actions et Docker Compose. Schéma PostgreSQL créé par une migration Alembic (modèles SQLAlchemy, contraintes décrites dans `docs/data-model.md`). Catalogue en lecture seule : `GET /equipements` et `GET /equipements/{id}`, alimenté par des données fictives. Demande de réservation : `POST /reservations` enregistre une demande `pending` après validation des dates (fuseau obligatoire, début non passé, fin après le début, 30 jours au plus) et de l'équipement. Disponibilité : PostgreSQL refuse deux réservations `approved` ou `collected` du même équipement dont les périodes se chevauchent ; l'approbation traduit ce refus en 409. Décisions : `POST /reservations/{id}/approve`, `/reject` (responsable) et `/cancel` (propriétaire ou responsable) appliquent les transitions de `docs/rules.md` ; une transition interdite renvoie 409, une réservation d'un autre emprunteur 404. L'équipement est verrouillé puis le statut relu, pour que deux décisions simultanées ne s'écrasent pas. Comptes : inscription, connexion et déconnexion par jeton à durée limitée. Permissions : `GET /reservations` renvoie ses propres réservations (emprunteur) ou toutes (responsable) ; seul un emprunteur peut faire une demande (403 pour un responsable) ; le rôle et le filtre viennent toujours du serveur. Une matrice testée couvre chaque route et chaque profil, et un garde-fou fait échouer les tests si une route est ajoutée sans identité. Interface : connexion et inscription, catalogue, demande, suivi et annulation de ses réservations, décisions du responsable. Retraits, retours et retards à venir.
+
+### Interface
+
+Un visiteur consulte le catalogue ; un emprunteur demande, suit et annule ses réservations ; un responsable les voit toutes, les valide, les refuse ou les annule. Les boutons affichés dépendent du rôle et du statut, pour le confort seulement : le serveur revérifie chaque action. Chargements, erreurs de l'API et conflits (409) sont affichés ; une session refusée (401) ramène à la connexion. Les champs ont un libellé, les confirmations et les erreurs sont annoncées aux lecteurs d’écran (`role="status"` et `role="alert"`) et le focus clavier reste visible.
+
+Le jeton est conservé dans `sessionStorage` (perdu à la fermeture de l'onglet). Les dates sont affichées à l'heure de Paris, mais la saisie est lue à l'heure de l'appareil : les deux ne coïncident que sur un appareil réglé sur Paris. Pas de tests automatisés de l'interface ni d'audit d'accessibilité.
 
 ### Comptes et sessions
 
@@ -37,9 +43,9 @@ npm run format
 npm run dev
 ```
 
-Ouvrir http://localhost:5173 : « API connectée » doit apparaître. API : http://localhost:8000/health, documentation : http://localhost:8000/docs. Vite transmet `/api/health` à `/health` : même origine pour le navigateur, sans configuration CORS inutile. Le frontend affiche aussi les erreurs HTTP, réponses inattendues et une indisponibilité après cinq secondes.
+Ouvrir http://localhost:5173 : l'écran de connexion et le catalogue apparaissent (le catalogue et les comptes demandent PostgreSQL, voir plus bas). API : http://localhost:8000/health, documentation : http://localhost:8000/docs. Vite transmet `/api/health` à `/health` : même origine pour le navigateur, sans configuration CORS inutile. Le frontend affiche les erreurs HTTP et signale une indisponibilité après cinq secondes.
 
-Le catalogue a besoin de PostgreSQL ; le plus simple est de lancer uniquement la base avec Docker, puis de créer le schéma et les données fictives, depuis `backend` :
+L'application a besoin de PostgreSQL ; le plus simple est de lancer uniquement la base avec Docker, puis de créer le schéma et les données fictives, depuis `backend` :
 
 ```bash
 docker compose up -d db
@@ -104,7 +110,7 @@ Les versions exactes sont verrouillées, dépendances transitives comprises, pou
 ## Organisation
 
 - `backend/app` : API ; `backend/tests` : tests pytest.
-- `frontend/src` : interface minimale ; `compose.yaml` : environnement local.
+- `frontend/src` : interface React (`api.ts` regroupe les appels) ; `compose.yaml` : environnement local.
 - [Règles métier proposées](docs/rules.md).
 - Hors périmètre : paiements, mobile, IA, multi-associations, emails et cloud complexe.
 

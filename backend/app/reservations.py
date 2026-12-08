@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.db import get_session
 from app.disponibilite import changer_statut
@@ -64,7 +64,14 @@ def lister_reservations(
 ) -> list[Reservation]:
     """Emprunteur : ses propres réservations. Responsable : toutes. Le filtre est
     posé par le serveur d'après l'identité, jamais d'après un paramètre du client."""
-    requete = select(Reservation).order_by(Reservation.debut.desc(), Reservation.id)
+    requete = (
+        select(Reservation)
+        # Jointures chargées d'un coup : sans elles, une requête SQL par ligne.
+        .options(
+            joinedload(Reservation.equipement), joinedload(Reservation.utilisateur)
+        )
+        .order_by(Reservation.debut.desc(), Reservation.id)
+    )
     if utilisateur.role != Role.RESPONSABLE:
         requete = requete.where(Reservation.utilisateur_id == utilisateur.id)
     return list(session.scalars(requete))
