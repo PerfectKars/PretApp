@@ -1,7 +1,8 @@
-import { useCallback, useState } from 'react';
-import { appel, ErreurApi, type Utilisateur } from './api';
+import { useCallback, useEffect, useState } from 'react';
+import { appel, surSessionRefusee, type Utilisateur } from './api';
 import { Catalogue } from './Catalogue';
 import { Connexion } from './Connexion';
+import { Reservations } from './Reservations';
 import { useDonnees } from './useDonnees';
 
 // sessionStorage : le jeton survit à un rechargement, pas à la fermeture de
@@ -22,6 +23,8 @@ export function App() {
     sessionStorage.removeItem(CLE_JETON);
     setJeton(undefined);
   }, []);
+
+  useEffect(() => surSessionRefusee(oublier), [oublier]);
 
   return (
     <main>
@@ -44,15 +47,12 @@ export function App() {
 
 function Espace({ jeton, onFin }: { jeton: string; onFin: () => void }) {
   const charger = useCallback(
-    () =>
-      appel<Utilisateur>('/moi', { jeton }).catch((erreur: unknown) => {
-        // Jeton expiré ou révoqué : retour à l'écran de connexion.
-        if (erreur instanceof ErreurApi && erreur.statut === 401) onFin();
-        throw erreur;
-      }),
-    [jeton, onFin],
+    () => appel<Utilisateur>('/moi', { jeton }),
+    [jeton],
   );
   const { donnees: moi, erreur, recharger } = useDonnees(charger);
+  // Change à chaque demande envoyée : la liste est alors relue.
+  const [demandes, setDemandes] = useState(0);
 
   async function deconnecter() {
     // Le jeton est oublié ici même si le serveur ne répond pas.
@@ -84,7 +84,15 @@ function Espace({ jeton, onFin }: { jeton: string; onFin: () => void }) {
           Se déconnecter
         </button>
       </div>
-      <Catalogue jeton={moi.role === 'emprunteur' ? jeton : undefined} />
+      <Reservations
+        key={demandes}
+        jeton={jeton}
+        responsable={moi.role === 'responsable'}
+      />
+      <Catalogue
+        jeton={moi.role === 'emprunteur' ? jeton : undefined}
+        onDemande={() => setDemandes((n) => n + 1)}
+      />
     </>
   );
 }
