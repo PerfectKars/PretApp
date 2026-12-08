@@ -56,6 +56,10 @@ class ReservationOut(BaseModel):
 
     id: int
     equipement_id: int
+    # Reste lisible même si l'équipement a quitté le catalogue.
+    equipement_nom: str
+    # Prénom et nom seulement : l'écran du responsable n'a pas besoin de l'e-mail.
+    emprunteur_nom: str
     debut: datetime
     fin: datetime
     statut: str
