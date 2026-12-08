@@ -179,3 +179,20 @@ def test_toute_route_metier_exige_une_identite(client):
             )
             reponse = client.request(methode.upper(), chemin)
             assert reponse.status_code == 401, (methode, chemin_modele)
+
+
+def test_la_liste_nomme_l_equipement_et_l_emprunteur_sans_e_mail(
+    client, entetes_de, session, acteurs, equipement
+):
+    _reservation_de(session, acteurs["proprietaire"], equipement, Statut.PENDING)
+    # Retiré du catalogue : l'historique doit tout de même afficher son nom.
+    equipement.reservable = False
+    session.commit()
+
+    (ligne,) = client.get(
+        "/reservations", headers=entetes_de(acteurs["responsable"])
+    ).json()
+
+    assert ligne["equipement_nom"] == "Trépied"
+    assert ligne["emprunteur_nom"] == "P N"
+    assert "@" not in str(ligne)

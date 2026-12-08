@@ -121,3 +121,12 @@ class Reservation(Base):
 
     utilisateur: Mapped[Utilisateur] = relationship(back_populates="reservations")
     equipement: Mapped[Equipement] = relationship(back_populates="reservations")
+
+    # Lus par l'API : l'écran affiche des noms, pas des identifiants.
+    @property
+    def equipement_nom(self) -> str:
+        return self.equipement.nom
+
+    @property
+    def emprunteur_nom(self) -> str:
+        return f"{self.utilisateur.prenom} {self.utilisateur.nom}"
