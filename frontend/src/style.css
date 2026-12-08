@@ -1,5 +1,6 @@
 :root {
   font-family: system-ui, sans-serif;
+  line-height: 1.5;
   color: #203328;
   background: #f5f7f4;
 }
@@ -7,19 +8,100 @@ body {
   margin: 0;
 }
 main {
-  max-width: 42rem;
-  margin: 10vh auto;
-  padding: 2rem;
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 1.5rem;
 }
 h1 {
-  font-size: clamp(2.5rem, 8vw, 4rem);
-  margin: 1rem 0;
+  margin: 0;
 }
-p {
-  line-height: 1.6;
+h3 {
+  margin: 0;
+  font-size: 1.05rem;
 }
-[role='status'] {
-  border-left: 4px solid #386447;
+section {
+  margin-top: 2rem;
+}
+form {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 22rem;
+  margin: 0.75rem 0;
+}
+label {
+  display: grid;
+  gap: 0.25rem;
+}
+input,
+button {
+  font: inherit;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.375rem;
+  border: 1px solid #6b7f70;
+}
+button {
+  justify-self: start;
+  cursor: pointer;
+  color: #fff;
+  background: #2f5a3f;
+  border-color: #2f5a3f;
+}
+button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+button.secondaire,
+button.lien {
+  color: #203328;
+  background: transparent;
+}
+button.lien {
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+}
+:focus-visible {
+  outline: 3px solid #b45309;
+  outline-offset: 2px;
+}
+.compte,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+}
+.actions {
+  justify-content: flex-start;
+}
+.cartes {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+.cartes li {
   padding: 1rem;
+  background: #fff;
+  border: 1px solid #d5ded7;
+  border-radius: 0.5rem;
+}
+.cartes p {
+  margin: 0.25rem 0 0.75rem;
+}
+[role='status']:not(:empty),
+[role='alert'] {
+  padding: 0.75rem 1rem;
+  border-left: 4px solid #2f5a3f;
   background: #e7eee8;
+}
+[role='alert'] {
+  border-color: #a32020;
+  background: #fbeaea;
+}
+/* Reste visible quand on réserve un équipement en bas de liste. */
+.confirmation {
+  position: sticky;
+  top: 0.5rem;
 }
