@@ -32,6 +32,8 @@ erDiagram
         timestamptz debut
         timestamptz fin
         string statut "pending | approved | rejected | cancelled | collected | returned"
+        timestamptz retire_le "heure réelle du retrait, vide avant"
+        timestamptz rendu_le "heure réelle du retour, vide avant"
     }
 ```
 
@@ -45,11 +47,13 @@ Posées dans la base, pas seulement dans le code : la base est la dernière lign
 - `utilisateur.email` est unique.
 - `utilisateur.role` et `reservation.statut` n'acceptent que les valeurs listées ci-dessus.
 - `reservation.fin > reservation.debut`.
+- `retire_le` et `rendu_le` sont vides jusqu'à l'événement ; `rendu_le >= retire_le`. Le lien entre statut et dates est tenu par le code, pas par la base (limite connue).
 - Clés étrangères : la suppression d'un utilisateur ou d'un équipement référencé par une réservation est refusée.
 
 ## Décisions
 
 - **Dates en UTC** (`timestamptz`), affichage en `Europe/Paris`. Paris alterne UTC+1 et UTC+2 : un décalage fixe fausserait les dates d'hiver.
+- **Heures réelles stockées, retard calculé** : `debut` et `fin` sont la période demandée, `retire_le` et `rendu_le` ce qui s'est passé, posés par le serveur.
 - **Retard calculé, jamais stocké** : réservation `collected` dont `fin` est dépassée. Une valeur stockée serait fausse dès que l'heure passe.
 - **Désactiver plutôt que supprimer** : `equipement.reservable = false` conserve l'historique des réservations.
 - **Mot de passe** : seul un hash (Argon2id prévu) est stocké.
