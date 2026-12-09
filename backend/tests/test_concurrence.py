@@ -17,8 +17,10 @@ from sqlalchemy.orm import Session
 
 from app.disponibilite import (
     ConflitDisponibilite,
+    RetraitImpossible,
     TransitionInterdite,
     approuver,
+    retirer,
     verrouiller_equipement,
 )
 from app.models import (
@@ -190,3 +192,74 @@ def test_annulation_et_validation_simultanees_ne_s_ecrasent_pas(
             tache.result(timeout=10)
 
     assert _statuts(engine, demandes) == [Statut.CANCELLED, Statut.PENDING]
+
+
+@pytest.fixture
+def deux_periodes_successives(engine: Engine) -> Iterator[tuple[int, int]]:
+    """Deux réservations `approved` du même équipement, l'une après l'autre : elles
+    ne se chevauchent pas, la contrainte d'exclusion les accepte toutes les deux."""
+    debut = datetime(2026, 11, 2, 10, tzinfo=UTC)
+    with Session(engine) as session:
+        utilisateur = Utilisateur(
+            role=Role.EMPRUNTEUR,
+            nom="Martin",
+            prenom="Alex",
+            email="retrait@example.test",
+            password_hash="!",
+        )
+        equipement = Equipement(nom="Trépied")
+        reservations = [
+            Reservation(
+                utilisateur=utilisateur,
+                equipement=equipement,
+                debut=debut + timedelta(hours=2 * i),
+                fin=debut + timedelta(hours=2 * i + 2),
+                statut=Statut.APPROVED,
+            )
+            for i in range(2)
+        ]
+        session.add_all(reservations)
+        session.commit()
+        ids = (reservations[0].id, reservations[1].id)
+        utilisateur_id, equipement_id = utilisateur.id, equipement.id
+    yield ids
+
+    with Session(engine) as session:
+        session.execute(delete(Reservation).where(Reservation.id.in_(ids)))
+        session.execute(delete(Equipement).where(Equipement.id == equipement_id))
+        session.execute(delete(Utilisateur).where(Utilisateur.id == utilisateur_id))
+        session.commit()
+
+
+def test_deux_retraits_simultanes_un_seul_sort_l_equipement(
+    engine: Engine, deux_periodes_successives: tuple[int, int]
+) -> None:
+    """Chaque retrait est valide pris seul (sa propre période est en cours, rien
+    n'est sorti). Sans verrou, les deux passeraient : l'équipement sortirait deux
+    fois. Le second doit attendre, voir le premier, puis être refusé."""
+    premiere_id, seconde_id = deux_periodes_successives
+    debut = datetime(2026, 11, 2, 10, tzinfo=UTC)
+
+    def second_retrait() -> None:
+        with Session(engine) as session:
+            session.execute(text("SET LOCAL lock_timeout = '10s'"))
+            reservation = session.get_one(Reservation, seconde_id)
+            retirer(session, reservation, debut + timedelta(hours=2))
+
+    with ThreadPoolExecutor(max_workers=1) as executeur:
+        with Session(engine) as premier:
+            reservation = premier.get_one(Reservation, premiere_id)
+            verrouiller_equipement(premier, reservation.equipement_id)
+            tache = executeur.submit(second_retrait)
+            _attendre_un_blocage(engine, tache)
+            reservation.statut = Statut.COLLECTED
+            reservation.retire_le = debut
+            premier.commit()
+
+        with pytest.raises(RetraitImpossible):
+            tache.result(timeout=10)
+
+    assert _statuts(engine, deux_periodes_successives) == [
+        Statut.COLLECTED,
+        Statut.APPROVED,
+    ]
