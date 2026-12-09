@@ -15,6 +15,8 @@ const ACTIONS = {
   approve: 'Valider',
   reject: 'Refuser',
   cancel: 'Annuler',
+  collect: 'Enregistrer le retrait',
+  return: 'Enregistrer le retour',
 } as const;
 type Action = keyof typeof ACTIONS;
 
@@ -30,7 +32,11 @@ function actionsPossibles(statut: Statut, responsable: boolean): Action[] {
   if (statut === 'pending') {
     return responsable ? ['approve', 'reject', 'cancel'] : ['cancel'];
   }
-  return statut === 'approved' ? ['cancel'] : [];
+  if (statut === 'approved') {
+    return responsable ? ['collect', 'cancel'] : ['cancel'];
+  }
+  // Après la remise, seul le retour clôt le prêt ; l'annulation n'existe plus.
+  return statut === 'collected' && responsable ? ['return'] : [];
 }
 
 type Props = { jeton: string; responsable: boolean };
@@ -86,14 +92,28 @@ export function Reservations({ jeton, responsable }: Props) {
               {responsable && ` · ${reservation.emprunteur_nom}`}
               {' · '}
               <strong>{LIBELLES[reservation.statut]}</strong>
+              {reservation.en_retard && (
+                <strong className="retard"> · En retard</strong>
+              )}
             </p>
+            {reservation.retire_le && (
+              <p>
+                Retirée le {format.format(new Date(reservation.retire_le))}
+                {reservation.rendu_le &&
+                  `, rendue le ${format.format(new Date(reservation.rendu_le))}`}
+              </p>
+            )}
             <div className="actions">
               {actionsPossibles(reservation.statut, responsable).map(
                 (action) => (
                   <button
                     key={action}
                     type="button"
-                    className={action === 'approve' ? undefined : 'secondaire'}
+                    className={
+                      action === 'approve' || action === 'collect'
+                        ? undefined
+                        : 'secondaire'
+                    }
                     disabled={envoi}
                     // Distingue les boutons identiques pour un lecteur d'écran.
                     aria-label={`${ACTIONS[action]} : ${reservation.equipement_nom}, ${reservation.emprunteur_nom}, ${format.format(new Date(reservation.debut))}`}

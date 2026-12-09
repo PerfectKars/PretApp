@@ -63,6 +63,11 @@ class ReservationOut(BaseModel):
     debut: datetime
     fin: datetime
     statut: str
+    # Heures réelles ; vides tant que l'événement n'a pas eu lieu.
+    retire_le: datetime | None
+    rendu_le: datetime | None
+    # Calculé à chaque réponse d'après l'heure serveur, jamais stocké.
+    en_retard: bool = False
 
 
 class InscriptionIn(BaseModel):

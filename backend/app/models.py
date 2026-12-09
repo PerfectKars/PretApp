@@ -96,6 +96,7 @@ class Reservation(Base):
     __table_args__ = (
         CheckConstraint(f"statut IN ({_valeurs_sql(Statut)})", name="statut"),
         CheckConstraint("fin > debut", name="fin_apres_debut"),
+        CheckConstraint("rendu_le >= retire_le", name="retour_apres_retrait"),
         # Interdit deux réservations bloquantes du même équipement dont les
         # périodes [début, fin) se chevauchent, même en cas d'écritures simultanées.
         ExcludeConstraint(
@@ -118,6 +119,10 @@ class Reservation(Base):
     debut: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     fin: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     statut: Mapped[str] = mapped_column(String(20), default=Statut.PENDING)
+    # Heures réelles de sortie et de retour, posées par le serveur : `debut` et `fin`
+    # sont la période demandée, ces deux-là ce qui s'est vraiment passé.
+    retire_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    rendu_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     utilisateur: Mapped[Utilisateur] = relationship(back_populates="reservations")
     equipement: Mapped[Equipement] = relationship(back_populates="reservations")
