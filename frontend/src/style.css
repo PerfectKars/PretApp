@@ -105,3 +105,7 @@ button.lien {
   position: sticky;
   top: 0.5rem;
 }
+/* Le texte « En retard » porte le sens ; la couleur ne fait que l'appuyer. */
+.retard {
+  color: #a32020;
+}

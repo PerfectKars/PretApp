@@ -29,6 +29,9 @@ export type Reservation = {
   debut: string;
   fin: string;
   statut: Statut;
+  retire_le: string | null;
+  rendu_le: string | null;
+  en_retard: boolean;
 };
 
 // FastAPI renvoie `detail` en texte, ou en liste pour les erreurs de validation.
