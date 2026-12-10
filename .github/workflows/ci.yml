@@ -48,3 +48,24 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm run build
+  installation:
+    # Suit le README sur une machine vierge : images, migrations, données
+    # fictives, puis connexion à travers le proxy de l'interface.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .env.example .env
+      - run: docker compose up --build -d
+      - run: docker compose exec -T backend alembic upgrade head
+      - run: docker compose exec -T backend python -m app.seed
+      - name: Vérifier l'interface et une connexion
+        run: |
+          curl -fsS --retry 30 --retry-all-errors --retry-delay 2 \
+            http://127.0.0.1:5173/api/health
+          curl -fsS http://127.0.0.1:5173/ > /dev/null
+          curl -fsS http://127.0.0.1:5173/api/connexion \
+            -H 'Content-Type: application/json' \
+            -d '{"email":"alex.martin@example.test","mot_de_passe":"demo-local-uniquement"}' \
+            > /dev/null
+      - if: failure()
+        run: docker compose logs
